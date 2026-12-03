@@ -33,7 +33,7 @@ To enable audio transcription, set the `TRANSCRIPTION_BUCKET` environment variab
 1. Download the audio from EUM Social
 2. Upload it to `s3://{bucket}/[{prefix}/]socialagent-transcribe/{job-id}`, where `prefix` is `TRANSCRIPTION_PREFIX` when set
 3. Start an Amazon Transcribe job with automatic language identification
-4. Poll until complete or until the polling deadline (90 seconds by default). The timeout bounds when a new poll can start.
+4. Poll until complete or until the polling deadline (90 seconds by default). A new poll can start only before the deadline. A status request already in flight can finish after it.
 5. Return the transcript text
 6. Clean up the S3 object and Transcribe job (the bucket keeps a copy of the audio for a while: see [How long media stays in S3](#how-long-media-stays-in-s3))
 
@@ -144,7 +144,7 @@ The same builders (`image`, `document`, `video`, `location`, etc.) are available
 
 ### Media stored in S3
 
-WhatsApp cannot fetch S3 presigned URLs, so media in S3 is uploaded to WhatsApp and sent by `media_id`. From the agent, `notify.upload_media(bucket, key)` returns the `media_id`; a queued message whose `link` is an S3 object URL is uploaded the same way when the webhook sends it. Either way the object must be in the stack's media bucket, under `voice/`, `images/` or `media/` (beneath `MEDIA_PREFIX` on a shared bucket). Any other bucket or key, or one containing `..`, is refused and logged, and nothing is uploaded. A queued message whose upload is refused or fails still goes out with its link, which WhatsApp cannot fetch from a private bucket, so it does not count as a reply: a turn that ends with no text and queued nothing else gets the `generic` error message. The webhook cannot tell a public bucket from a private one, so it counts every S3 object link this way; serve public media by an `https` URL that is not an S3 object URL, such as a CloudFront one, which counts as sent. The agent runtime's role can write only under `voice/` and `images/`, which is where the `voice-reply` and `generate-image` recipes put their files.
+WhatsApp cannot fetch S3 presigned URLs, so media in S3 is uploaded to WhatsApp and sent by `media_id`. From the agent, `notify.upload_media(bucket, key)` returns the `media_id`; a queued message whose `link` is an S3 object URL is uploaded the same way when the webhook sends it. Either way the object must be in the stack's media bucket, under `voice/` or `images/` (beneath `MEDIA_PREFIX` on a shared bucket). Any other bucket or key, or one containing `..`, is refused and logged, and nothing is uploaded. A queued message whose upload is refused or fails still goes out with its link, which WhatsApp cannot fetch from a private bucket, so it does not count as a reply: a turn that ends with no text and queued nothing else gets the `generic` error message. The webhook cannot tell a public bucket from a private one, so it counts every S3 object link this way; serve public media by an `https` URL that is not an S3 object URL, such as a CloudFront one, which counts as sent. The agent runtime's role can write only under `voice/` and `images/`, which is where the `voice-reply` and `generate-image` recipes put their files.
 
 ## How long media stays in S3
 
