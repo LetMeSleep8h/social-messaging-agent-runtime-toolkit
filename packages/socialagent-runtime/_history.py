@@ -12,7 +12,8 @@ A bot that answers through tools (``attach_interactive``, ``send_text``) has
 assistant turns made only of a reasoning block and a ``toolUse`` block. Dropping
 both would drop the turn, and the restored history would be the user talking to
 no one, so the model re-asks what it already asked. Such a turn is kept as the
-text the user actually saw, taken from the tool input.
+text the user actually saw, taken from the tool input. Successful interactive
+attachments also leave a queue marker that survives history restore.
 """
 
 from __future__ import annotations
@@ -79,25 +80,26 @@ def _delivered_tool_uses(messages: list[Any]) -> set[str]:
 
 
 def _replay_safe_content(content: list[Any], delivered: set[str]) -> list[Any]:
-    """Keep the safe blocks; if none remain, stand in the delivered tools' text."""
+    """Keep safe blocks, visible tool replies and queued attachment markers."""
     kept = [
         block
         for block in content
         if not (isinstance(block, dict) and not REPLAY_UNSAFE_BLOCKS.isdisjoint(block))
     ]
-    if kept:
-        return kept
-    texts = [
-        t
-        for t in (
-            _visible_text(b)
-            for b in content
-            if isinstance(b, dict)
-            and b.get("toolUse", {}).get("toolUseId", "") in delivered
-        )
-        if t
-    ]
-    return [{"text": "\n\n".join(texts)}] if texts else []
+    texts = []
+    for block in content:
+        tool = block.get("toolUse") if isinstance(block, dict) else None
+        if not isinstance(tool, dict) or tool.get("toolUseId", "") not in delivered:
+            continue
+        text = _visible_text(block) if not kept else ""
+        if tool.get("name") == "attach_interactive":
+            marker = "[WhatsApp attachment queued]"
+            text = f"{marker}\n{text}" if text else marker
+        if text:
+            texts.append(text)
+    if texts:
+        kept.append({"text": "\n\n".join(texts)})
+    return kept
 
 
 def strip_replay_unsafe(messages: list[Any]) -> list[Any]:
