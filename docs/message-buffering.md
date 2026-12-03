@@ -131,7 +131,7 @@ Only text messages are buffered; the webhook passes media, location and interact
 Per buffered message: one DynamoDB `UpdateItem` + `PutItem`, one SQS
 `SendMessage`.
 
-The flush decision uses a strongly consistent DynamoDB `Query` (paginated if needed) and reads the generation counter with strongly consistent `GetItem` when messages exist. These reads include writes that completed before each read and use twice the read capacity of eventual reads. A successful flush invokes the runtime once and removes the consumed messages with `BatchWriteItem`.
+The flush decision uses a strongly consistent DynamoDB `Query` (paginated if needed) and reads the generation counter with strongly consistent `GetItem` when messages exist. These reads include writes that completed before each read and use twice the read capacity of eventual reads. A successful flush invokes the runtime once and removes the consumed messages with `BatchWriteItem`. Combining fragments into one turn avoids a separate runtime invocation for each message. The separate full-clear helper retains its eventually consistent query and runs outside the flush path.
 
 ---
 
