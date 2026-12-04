@@ -106,14 +106,16 @@ def strip_replay_unsafe(messages: list[Any]) -> list[Any]:
     """Return *messages* without ``REPLAY_UNSAFE_BLOCKS`` blocks.
 
     The stored messages are never mutated: an unchanged message is returned
-    as is, a changed one as a copy. A tool-only assistant turn becomes the
-    text its tool showed the user; a turn left with nothing (an internal
-    tool call, or a tool result) is dropped. The filter reads the effective
-    message (``to_message()`` prefers ``redact_message``), and a copy clears
-    ``redact_message`` so a redacted form cannot bring the dropped blocks back.
-    A tool-only turn stands in as text only when its tool result reports
-    success: the assistant message is persisted before the tool runs, so a
-    failed or unfinished one never reached the user.
+    as is, a changed one as a copy. A tool-only assistant turn keeps any
+    user-facing text from the input of a successful tool call. A successful
+    ``attach_interactive`` call also leaves a ``[WhatsApp attachment queued]``
+    note, which preserves a turn that queued only a location pin. A turn left
+    with nothing (an internal tool call or a tool result) is dropped.
+    The filter reads the effective message (``to_message()`` prefers
+    ``redact_message``), and a copy clears ``redact_message`` so a redacted
+    form cannot bring the dropped blocks back. The assistant message is
+    persisted before the tool runs, so a failed or unfinished call cannot
+    stand in for what the user saw.
     """
     delivered = _delivered_tool_uses(messages)
     kept_messages = []
