@@ -57,6 +57,23 @@ describe("Stack Detail", () => {
     vi.mocked(api.getConversationsPage).mockResolvedValue({ conversations: [] });
   });
 
+  it("clears the schedule selection and cancellation dialog on a stack change", async () => {
+    vi.mocked(api.listSchedules)
+      .mockResolvedValueOnce([makeSchedule("morning-reminder", "test-dev")])
+      .mockResolvedValueOnce([]);
+    const view = render(<StackDetailPage stackId="test-dev" navigate={() => {}} />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Schedules" }));
+    await screen.findByText("morning-reminder");
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel selected (1)" }));
+    const confirmation = () => createWrapper().findAllModals()
+      .find((m) => m.findHeader().getElement().textContent?.includes("schedule(s)"));
+    expect(confirmation()?.isVisible()).toBe(true);
+    view.rerender(<StackDetailPage stackId="other-dev" navigate={() => {}} />);
+    expect(await screen.findByRole("button", { name: "Cancel selected (0)" })).toBeDisabled();
+    expect(confirmation()?.isVisible()).toBe(false);
+  });
+
   it("discards a page from the previous stack before it can supply a row action", async () => {
     let finish!: () => void;
     vi.mocked(api.getConversationsPage)

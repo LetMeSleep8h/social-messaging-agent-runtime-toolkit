@@ -265,7 +265,7 @@ export default function StackDetailPage({ stackId: id, navigate: _navigate }: { 
       <Tabs activeTabId={activeTab} onChange={({ detail }) => setActiveTab(detail.activeTabId)} tabs={[
         { id: "status", label: "Status", content: <StatusTab data={data} /> },
         { id: "conversations", label: "Conversations", content: <ConversationsTab key={id} stackId={id} /> },
-        { id: "schedules", label: "Schedules", content: <SchedulesTab stackId={id} /> },
+        { id: "schedules", label: "Schedules", content: <SchedulesTab key={id} stackId={id} /> },
         { id: "state", label: "State", content: <StateTab key={id} stackId={id} hasStateTable={s.features.state_table} /> },
         { id: "phone-numbers", label: "Phone numbers", content: <PhoneNumbersTab stackId={id} /> },
         { id: "deploys", label: "Deploys", content: <DeploysTab stackId={id} /> },
