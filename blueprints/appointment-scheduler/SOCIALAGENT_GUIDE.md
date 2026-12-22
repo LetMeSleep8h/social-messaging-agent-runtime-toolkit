@@ -168,8 +168,8 @@ call in your own code; read from these instead.
   (default 45 — hard cap forcing a flush even under continuous typing),
   `BUFFER_TTL_SECONDS` (default 900). Coalesces a burst of rapid messages
   (someone typing several WhatsApp bubbles in a row) into one agent
-  invocation instead of one per bubble. Text-only in the current version —
-  a non-text message bypasses the buffer and is processed immediately. See
+  invocation instead of one per bubble. Text and photos share the buffer.
+  Other message types bypass it and are processed immediately. See
   the SMART repo's `docs/message-buffering.md`.
 - **User-facing error messages** — `ERROR_MSG_THROTTLE`, `ERROR_MSG_VALIDATION`,
   `ERROR_MSG_GENERIC`, `ERROR_MSG_TIMEOUT`. **Default language is English**

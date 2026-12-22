@@ -18,6 +18,7 @@ All AWS calls are mocked — fully offline.
 
 from __future__ import annotations
 
+import asyncio
 import json
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -29,6 +30,7 @@ from socialagent.config import SocialAgentConfig
 from socialagent.constants import DEFAULT_ERRORS
 from socialagent.handlers.webhook import (
     _is_sqs_event,
+    _prepare_buffered_turn,
     _synth_flush_message,
     make_webhook_handler,
 )
@@ -443,3 +445,82 @@ def test_synth_flush_message_carries_last_id_and_combined_text() -> None:
     assert m.type == MessageType.TEXT
     assert m.text == "a\nb"
     assert m.timestamp is not None
+
+
+@pytest.mark.asyncio
+async def test_buffered_photos_keep_order_and_limit_staging():
+    cfg = _config(inbound_attachments_enabled=True)
+    messages = [
+        {"type": "image", "message_id": str(i), "ts": 1, "text": str(i)}
+        for i in range(12)
+    ]
+    messages.insert(1, {"type": "text", "text": "compare"})
+    second_started = asyncio.Event()
+
+    async def resolve(photo, *_):
+        if photo.id == "0":
+            await asyncio.wait_for(second_started.wait(), timeout=1)
+        if photo.id == "1":
+            second_started.set()
+        return photo.id
+
+    async def stage(photo, *_):
+        return {"key": photo.id}
+
+    with (
+        patch("socialagent.handlers.webhook._resolve_prompt", side_effect=resolve),
+        patch(
+            "socialagent.handlers.webhook.stage_attachment", side_effect=stage
+        ) as staging,
+    ):
+        prompt, attachments = await _prepare_buffered_turn(
+            "+15555550100", messages, cfg, _provider(), None
+        )
+
+    assert prompt.splitlines() == ["0", "compare", *map(str, range(1, 12))]
+    assert staging.await_count == 10
+    assert attachments == [{"key": str(i)} for i in range(10)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["error", "timeout", "no_budget"])
+async def test_failed_buffered_photo_keeps_caption_and_sibling_text(outcome):
+    context = MagicMock()
+    context.get_remaining_time_in_millis.return_value = (
+        5000 if outcome == "no_budget" else 30100
+    )
+    messages = [
+        {
+            "type": "image",
+            "message_id": "image-1",
+            "ts": 1,
+            "metadata": {
+                "media": {"id": "1", "mime_type": "image/jpeg", "caption": "receipt"}
+            },
+        },
+        {"type": "text", "text": "compare"},
+    ]
+
+    async def resolve(*_):
+        if outcome == "timeout":
+            await asyncio.sleep(2)
+        raise ValueError("media unavailable")
+
+    with (
+        patch(
+            "socialagent.handlers.webhook._resolve_prompt", side_effect=resolve
+        ) as hook,
+        patch("socialagent.handlers.webhook.stage_attachment") as staging,
+    ):
+        prompt, attachments = await _prepare_buffered_turn(
+            "+15555550100",
+            messages,
+            _config(inbound_attachments_enabled=True),
+            _provider(),
+            None,
+            context=context,
+        )
+    assert prompt == "[User sent a image: receipt]\ncompare"
+    assert attachments == []
+    staging.assert_not_awaited()
+    assert hook.await_count == (0 if outcome == "no_budget" else 1)

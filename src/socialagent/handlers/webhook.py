@@ -27,7 +27,7 @@ from socialagent.constants import (
     DEFAULT_ERRORS,
 )
 from socialagent.handlers.common import gap_seconds, run_handler, text_chunks
-from socialagent.handlers.runtime_call import call_runtime, invoke_runtime
+from socialagent.handlers.runtime_call import call_runtime, invoke_runtime, seconds_left
 from socialagent.media.transcriber import transcribe_audio
 from socialagent.media.attachments import stage_attachment
 from socialagent.providers import MessageProvider
@@ -552,15 +552,16 @@ async def _prepare_buffered_turn(
     config: SocialAgentConfig,
     provider: MessageProvider,
     on_media: Callable | None,
+    context: object = None,
 ) -> tuple[str, list[dict]]:
-    """Resolve buffered photos in arrival order and stage their attachments."""
-    resolved: list[dict] = []
-    attachments: list[dict] = []
-    for item in messages:
-        if item.get("type") != MessageType.IMAGE.value:
-            resolved.append(item)
-            continue
+    """Bound media work while preserving the arrival order of the whole burst."""
+    remaining = seconds_left(context)
+    # Reserve time for the runtime and response, even if the photo hooks stall.
+    budget = 30.0 if remaining is None else min(30.0, max(0.0, remaining - 30.0))
+    deadline = time.monotonic() + budget
+    slots = asyncio.Semaphore(4)
 
+    async def resolve(item: dict, stage: bool) -> tuple[dict, dict | None]:
         metadata = item.get("metadata") or {}
         media = metadata.get("media")
         timestamp = metadata.get("timestamp")
@@ -579,13 +580,48 @@ async def _prepare_buffered_turn(
             forwarded=metadata.get("forwarded", False),
             raw=metadata.get("raw") or {},
         )
-        prompt = await _resolve_prompt(photo, config, provider, on_media)
-        resolved.append({**item, "text": prompt})
-        if config.inbound_attachments_enabled:
-            staged = await stage_attachment(photo, config, provider)
-            if staged is not None:
-                attachments.append(staged)
+        prompt = None
+        attachment = None
+        async with slots:
+            left = deadline - time.monotonic()
+            if left > 0:
+                try:
+                    async with asyncio.timeout(left):
+                        prompt = await _resolve_prompt(
+                            photo, config, provider, on_media
+                        )
+                        if stage:
+                            attachment = await stage_attachment(photo, config, provider)
+                except Exception as exc:
+                    logger.warning(
+                        "buffered photo unavailable for %s (%s)",
+                        mask_phone(phone),
+                        type(exc).__name__,
+                    )
+        if prompt is None:
+            prompt = await _media_prompt(photo, config, provider)
+        return {**item, "text": prompt}, attachment
 
+    # Choose staging slots in arrival order, independently of hook completion.
+    indices = [
+        i
+        for i, item in enumerate(messages)
+        if item.get("type") == MessageType.IMAGE.value
+    ]
+    photos = await asyncio.gather(
+        *(
+            resolve(
+                messages[index], config.inbound_attachments_enabled and position < 10
+            )
+            for position, index in enumerate(indices)
+        )
+    )
+    resolved = list(messages)
+    attachments = []
+    for index, (item, staged) in zip(indices, photos, strict=True):
+        resolved[index] = item
+        if staged is not None:
+            attachments.append(staged)
     return combine_prompt(resolved), attachments
 
 
@@ -630,7 +666,7 @@ async def _handle_flush(
 
         try:
             prompt, attachments = await _prepare_buffered_turn(
-                phone, decision.messages, config, provider, on_media
+                phone, decision.messages, config, provider, on_media, context=context
             )
             message = _synth_flush_message(phone, decision.messages, prompt)
             payload = _build_socialagent_payload(message, config, prompt, attachments)

@@ -133,7 +133,7 @@ Where a rule below has an Architecture Decision Record, it gives the alternative
 - **Explicit wiring over magic.** SMART deliberately has no capability manifest, no auto-discovery, and no include/exclude filtering. Recipes are added by hand (`socialagent recipe add`) and tools are wired by hand into a project's `src/tools/`. Don't reintroduce implicit registration or discovery: a feature where the user adds one line pointing at the thing fits SMART, and one where the system finds the thing automatically will be questioned in review.
 - **In-band vs. out-of-band notifications.** Anything that sends a WhatsApp message from inside a tool during an active agent turn MUST go through `socialagent_notify_context()`. Calling `notify` directly from a tool mid-turn corrupts the AgentCore Memory session (see "In-band Notifications" in [AGENTS.md](AGENTS.md)). Out-of-band code (event and scheduler handlers) runs in the Lambda functions and sends through `EventContext` (`ctx.send_text`, `ctx.send_template`, `ctx.send_message`), which writes memory; it does not use `socialagent_runtime.notify`.
 
-If you're unsure whether something fits, check the "Known Issues" section of [AGENTS.md](AGENTS.md) and the relevant `docs/*.md` first. A surprising number of "obvious" fixes are documented tradeoffs, such as WhatsApp's OGG rejection, the text-only v1 message buffer, and AgentCore's session locking.
+If you're unsure whether something fits, check the "Known Issues" section of [AGENTS.md](AGENTS.md) and the relevant `docs/*.md` first. A surprising number of "obvious" fixes are documented tradeoffs, such as WhatsApp's OGG rejection, the message buffer's handling of photos, and AgentCore's session locking.
 
 ### 2. Keep Terraform in step with the code
 

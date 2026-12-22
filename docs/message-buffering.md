@@ -118,7 +118,7 @@ environment variables directly.
 
 ### Media messages
 
-The webhook buffers the photo's metadata, including the caption and media ID. It resolves each photo's prompt at flush time, including the `on_media` hook if present. With inbound attachments enabled, it stages each supported photo and adds the resulting attachment descriptors to the same invocation in arrival order. A photo that cannot be staged still contributes its text description. The `before_invoke` and `after_invoke` hooks receive the combined turn once.
+The webhook buffers the photo's metadata, including the caption and media ID. It resolves each photo's prompt at flush time, including the `on_media` hook if present. The webhook processes up to four photos concurrently, with a shared budget of up to 30 seconds. It reserves the last 30 seconds of Lambda time for the agent and response. If a hook fails or runs out of time, that photo falls back to its caption or the default image prompt. Other photos and text remain in arrival order. With inbound attachments enabled, the webhook attempts to stage only the first ten photos. A photo that cannot be staged still contributes its text description. The `before_invoke` and `after_invoke` hooks receive the combined turn once.
 
 ---
 
