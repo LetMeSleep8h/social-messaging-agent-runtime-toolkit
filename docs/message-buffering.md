@@ -64,7 +64,7 @@ a response. `buffer_max_wait_seconds` (default 45) forces a flush once the
 
 ### Overlapping flushes
 
-Each sender has a DynamoDB lease that covers the snapshot read, the agent turn, and removal of the consumed messages. A flush that arrives while its sender is leased is retried by SQS after the queue's visibility timeout. On retry it reads the current buffer, so the follow-up can run without replaying the previous snapshot. This applies to a max-wait flush too. If an invocation crashes, its lease expires automatically so a later SQS retry can take over.
+Each sender has a DynamoDB lease that covers the snapshot read, the agent turn, and removal of the consumed messages. A flush checks whether it is still due before taking the lease and reads a fresh snapshot once it holds the lease. If the sender is busy, the handler schedules another check five seconds later with the same generation token. After 30 such retries, persistent contention falls back to SQS redelivery. On retry it reads the current buffer, so the follow-up can run without replaying the previous snapshot. This applies to a max-wait flush too. If an invocation crashes, its lease expires automatically so a later SQS retry can take over.
 
 ### Storage
 
@@ -123,7 +123,7 @@ environment variables directly.
 - **A text that cannot be buffered gets the generic error.** If storing it in DynamoDB or scheduling its flush on SQS fails (after botocore's own retries), the webhook sends the configured `generic` error message so the user can send it again. Lambda does not retry the SNS event, so without that message the text would go unanswered. A text stored before its flush failed to schedule goes out with the user's next message.
 - **One response per burst** — the agent sees the combined prompt and replies
   once.
-- **A follow-up can wait for SQS redelivery.** If it flushes during an active turn, the queue's visibility timeout can add to the debounce window. If DynamoDB fails to retire a snapshot after the response was sent, SQS can also retry that snapshot.
+- **A follow-up waits for the active turn.** A busy lease delays the follow-up in five-second steps. If DynamoDB fails to retire a snapshot after the response was sent, SQS can also retry that snapshot.
 
 ### Media messages
 

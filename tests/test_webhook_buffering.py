@@ -279,8 +279,11 @@ async def test_overlapping_sqs_flush_retries_without_replaying_messages(
                 phone, "wamid.2", "second", time.time() - 60
             )
             seq = initial.seq if max_wait_exceeded else followup.seq
-            with pytest.raises(RuntimeError, match="flush already in progress"):
+            with patch(
+                "socialagent.handlers.webhook.send_flush", new=AsyncMock()
+            ) as retry:
                 await flush(second, seq)
+            retry.assert_awaited_once_with(cfg, phone, seq, attempt=1)
             assert prompts == ["first"]
         finally:
             resume.set()
@@ -338,7 +341,8 @@ def test_sqs_flush_invokes_and_clears() -> None:
         result = handler(_sqs_event(seq=2))
 
     assert result == {"statusCode": 200, "body": "ok"}
-    fake.should_flush.assert_awaited_once()
+    # Once before the lease and again to read a fresh snapshot under it.
+    assert fake.should_flush.await_count == 2
     invoke.assert_called_once()
     # combined prompt is the newline-joined buffered texts
     sent_payload = invoke.call_args.args[2]
@@ -367,6 +371,7 @@ def test_sqs_flush_superseded_is_noop() -> None:
 
     assert result == {"statusCode": 200, "body": "ok"}
     invoke.assert_not_called()
+    fake.flush_lease.assert_not_called()
     fake.clear.assert_not_awaited()
     provider.send_text.assert_not_awaited()
 
@@ -401,6 +406,22 @@ def test_sqs_flush_clears_even_if_invoke_raises() -> None:
 
 
 # ── send_flush helper ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_busy_retry_is_delayed_and_preserves_the_generation():
+    from socialagent.buffer import queue
+
+    cfg = _config(buffer_window_seconds=1, _buffer_queue_url="https://sqs.example/q")
+    with patch.object(queue, "_sqs_client") as client:
+        await queue.send_flush(cfg, "+525555550100", 7, attempt=2)
+    kwargs = client.return_value.send_message.call_args.kwargs
+    assert kwargs["DelaySeconds"] == 5
+    assert json.loads(kwargs["MessageBody"]) == {
+        "phone": "+525555550100",
+        "seq": 7,
+        "attempt": 2,
+    }
 
 
 @pytest.mark.asyncio

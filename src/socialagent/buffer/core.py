@@ -166,13 +166,14 @@ class MessageBuffer:
         return await self.ingest(phone, message_id, text, now, msg_type="text")
 
     @asynccontextmanager
-    async def flush_lease(self, phone: str) -> AsyncIterator[None]:
+    async def flush_lease(self, phone: str) -> AsyncIterator[bool]:
         """Serialize snapshot, invocation and cleanup for one sender."""
         holder = await self._store.take_flush_lease(phone, int(time.time()))
         if holder is None:
-            raise RuntimeError("buffer flush already in progress; retry SQS delivery")
+            yield False
+            return
         try:
-            yield
+            yield True
         finally:
             await self._store.release_flush_lease(phone, holder)
 

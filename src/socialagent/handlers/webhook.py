@@ -567,9 +567,25 @@ async def _handle_flush(
         if not phone or seq is None:
             continue
 
-        # SQS redelivers a record if another invocation has the sender's
-        # lease. The event source uses a batch size of one.
-        async with buffer.flush_lease(phone):
+        # Avoid taking or waiting for a lease on a superseded or empty flush.
+        preflight = await buffer.should_flush(phone, int(seq), time.time())
+        if not preflight.should_flush:
+            logger.info(
+                "buffer flush skipped phone=%s reason=%s",
+                mask_phone(phone),
+                preflight.reason,
+            )
+            continue
+        async with buffer.flush_lease(phone) as acquired:
+            if not acquired:
+                attempt = int(body.get("attempt", 0))
+                # Thirty 5-second delays outlast the 135-second lease. Let SQS
+                # handle persistent failures rather than requeue indefinitely.
+                if attempt >= 30:
+                    raise RuntimeError("buffer flush lease retry limit reached")
+                await send_flush(config, phone, int(seq), attempt=attempt + 1)
+                continue
+            # Another turn may have retired the preflight snapshot.
             decision = await buffer.should_flush(phone, int(seq), time.time())
             if not decision.should_flush:
                 logger.info(
