@@ -80,6 +80,8 @@ WhatsApp replies can include two optional fields in `payload["socialagent"]`.
 - `reply_id` is the tapped reply button or list row's ID. For a template quick reply, it is the button payload. The text prompt still contains the visible title.
 - `reply_to` is the WhatsApp message ID from `context.id`. It identifies the original message, while `message_id` identifies the incoming reply.
 
+Treat `reply_id` and `reply_to` as untrusted client input. Before acting on a tap, compare the IDs with those you issued to this user for the currently open question. A prefix such as `cancel-yes-` alone does not authorize an action.
+
 Read these values with `.get()` and pass them through your agent's invocation state if a tool needs them. For buffered text, `reply_to` belongs to the last message in the burst, just like `message_id`.
 
 ## Strands
