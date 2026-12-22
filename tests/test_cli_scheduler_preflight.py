@@ -157,8 +157,11 @@ def test_deploy_warns_but_does_not_block(tmp_path, capsys, monkeypatch):
     assert "reminder" in out and "scheduler_lambda" in out
 
 
-def test_only_turn_handlers_without_notice_are_reported(tmp_path):
-    from socialagent.cli._deploy import turn_handlers_without_notice
+def test_only_turn_handlers_without_notice_are_reported(tmp_path, capsys):
+    from socialagent.cli._deploy import (
+        turn_handlers_without_notice,
+        warn_if_turn_handlers_without_notice,
+    )
 
     config, project = _project(
         tmp_path,
@@ -187,3 +190,9 @@ def reminder(data, ctx):
     (project / "handlers" / "invalid.py").write_bytes(b"\xff")
     (project / "handlers" / "incomplete.py").write_text("def unfinished(")
     assert turn_handlers_without_notice(config, project) == ["digest", "followup"]
+
+    warn_if_turn_handlers_without_notice(config, project)
+    out = capsys.readouterr().out
+    assert "digest, followup" in out
+    assert "Only one handler can be registered as invoke_agent" in out
+    assert "other handlers" in out

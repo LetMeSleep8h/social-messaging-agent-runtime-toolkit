@@ -464,7 +464,8 @@ def schedule_handlers_without_lambda(
 def _turn_starting_handlers(path: Path) -> set[str]:
     """The ``@app.on_schedule("X")`` operations in ``path`` whose handler
     starts an agent turn: it calls ``invoke_runtime`` or ``call_runtime``, or
-    a function of the module that does."""
+    a function of the module that does. Only functions defined directly at
+    module level are considered."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     functions = {
         node.name: node
@@ -533,10 +534,15 @@ def warn_if_turn_handlers_without_notice(
 ) -> None:
     names = turn_handlers_without_notice(config, project_dir)
     if names:
+        advice = (
+            "Register the turn-starting handler as invoke_agent."
+            if len(names) == 1
+            else "Only one handler can be registered as invoke_agent. "
+            "Schedules for the other handlers still get no notice."
+        )
         print(
             f"Warning: on_schedule handlers ({', '.join(names)}) appear to start "
-            "agent turns without the 15-minute notice check. Register the "
-            "turn-starting handler as invoke_agent."
+            f"agent turns without the 15-minute notice check. {advice}"
         )
 
 
