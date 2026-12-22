@@ -266,7 +266,11 @@ def test_agentcore_manager_recovers_mixed_conversation_events(
         return {"eventId": event_id, "payload": list(payload)}
 
     original = _message([{"text": "earlier question"}], message_id=7, role="user")
+    mismatched = json.dumps(
+        _message([{"text": "literal text"}], message_id=8, role="assistant").to_dict()
+    )
     events = [
+        event("literal-user", conversation(mismatched, "USER")),
         event(
             "assistant-with-reminders",
             {"conversational": {"role": "ASSISTANT"}},
@@ -319,6 +323,7 @@ def test_agentcore_manager_recovers_mixed_conversation_events(
             "role": "assistant",
             "content": [{"text": "template reminder"}, {"text": "scheduled follow-up"}],
         },
+        {"role": "user", "content": [{"text": mismatched}]},
     ]
     assert restored[0].message_id == original.message_id
     assert restored[1].message_id == "plain-assistant"

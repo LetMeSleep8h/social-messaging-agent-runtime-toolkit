@@ -17,6 +17,7 @@ text the user actually saw, taken from the tool input.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime
@@ -186,12 +187,7 @@ def mixed_event_converter(base_converter):
             restored.created_at = restored.updated_at = timestamp.isoformat()
         return restored
 
-    class MixedEventConverter:
-        message_to_payload = staticmethod(base_converter.message_to_payload)
-        exceeds_conversational_limit = staticmethod(
-            base_converter.exceeds_conversational_limit
-        )
-
+    class MixedEventConverter(base_converter):
         @staticmethod
         def events_to_messages(events: list[dict]) -> list[SessionMessage]:
             try:
@@ -201,24 +197,40 @@ def mixed_event_converter(base_converter):
                 # each payload in that same order so a bad entry cannot hide
                 # valid siblings, even within a single event.
                 restored = []
+                plain = skipped = 0
                 for event in reversed(events):
                     if not isinstance(event, dict) or not isinstance(
                         event.get("payload"), list
                     ):
+                        skipped += 1
                         continue
                     for item in event["payload"]:
                         if not isinstance(item, dict):
+                            skipped += 1
                             continue
                         try:
-                            restored.extend(
-                                base_converter.events_to_messages(
-                                    [{**event, "payload": [item]}]
-                                )
+                            decoded = base_converter.events_to_messages(
+                                [{**event, "payload": [item]}]
                             )
+                            role = item["conversational"]["role"].lower()
+                            if decoded and all(
+                                m.to_message()["role"] == role for m in decoded
+                            ):
+                                restored.extend(decoded)
+                                continue
                         except invalid_payload:
-                            message = plain_message(event, item)
-                            if message is not None:
-                                restored.append(message)
+                            pass
+                        message = plain_message(event, item)
+                        if message is not None:
+                            restored.append(message)
+                            plain += 1
+                        else:
+                            skipped += 1
+                logging.getLogger(__name__).warning(
+                    "Restored conversation using fallback: %d plain, %d skipped",
+                    plain,
+                    skipped,
+                )
                 return restored
 
     return MixedEventConverter
