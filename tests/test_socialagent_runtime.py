@@ -47,11 +47,11 @@ _requires_agent_pkg = pytest.mark.skipif(
 
 
 @pytest.fixture(autouse=True)
-def _isolate_dev_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def _isolate_dev_files(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, dev_inbox
+) -> None:
     """Keep runtime tests out of the local agent's state and inbox."""
     monkeypatch.setattr(state_mod, "_DEV_STATE_PATH", tmp_path / "state.json")
-    monkeypatch.setattr(notify_mod, "_DEV_INBOX_DIR", tmp_path)
-    monkeypatch.setattr(notify_mod, "_DEV_INBOX_PATH", tmp_path / "inbox.json")
 
 
 # ── state ─────────────────────────────────────────────────────────────────────

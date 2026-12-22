@@ -117,13 +117,6 @@ def test_location_no_name_address() -> None:
 # ── notify.send_message ───────────────────────────────────────────────────────
 
 
-@pytest.fixture
-def dev_inbox(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("NOTIFICATION_LAMBDA_ARN", "__socialagent_dev__")
-    monkeypatch.setattr(notify_mod, "_DEV_INBOX_DIR", tmp_path)
-    monkeypatch.setattr(notify_mod, "_DEV_INBOX_PATH", tmp_path / "inbox.json")
-
-
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("dev_inbox")
 async def test_send_message_dev_mode() -> None:
