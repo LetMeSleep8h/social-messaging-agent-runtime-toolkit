@@ -392,6 +392,31 @@ def test_config_import_recovers_a_config_from_the_stack(project, recover_stack, 
     assert "deployment settings before deploying" in capsys.readouterr().out
 
 
+def test_config_import_warns_when_template_file_is_missing(
+    project, recover_stack, capsys
+):
+    invoke, variables = recover_stack
+    variables["TEMPLATES_PATH"] = "/opt/templates.yaml"
+    invoke()
+    output = capsys.readouterr()
+    assert "whatsapp.templates" in output.err
+    assert "templates" not in load(find_config(project, "prod"))["whatsapp"]
+    for field in ("secrets", "brand.", "whatsapp.waba_id", "deployment_type"):
+        assert field in output.out
+    assert "never-copy-this" not in output.out + output.err
+
+
+def test_config_import_keeps_local_templates(project, recover_stack, capsys):
+    invoke, variables = recover_stack
+    variables["TEMPLATES_PATH"] = "/opt/templates.yaml"
+    (project / "templates.yaml").write_text("templates: []")
+    invoke()
+    assert (
+        load(find_config(project, "prod"))["whatsapp"]["templates"] == "templates.yaml"
+    )
+    assert "whatsapp.templates" not in capsys.readouterr().err
+
+
 def test_config_import_only_overwrites_with_force(project, recover_stack):
     invoke, _ = recover_stack
     path = find_config(project, "prod")

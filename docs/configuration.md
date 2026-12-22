@@ -376,7 +376,7 @@ In the project directory, run `socialagent config import --from-stack --env prod
 
 The command rebuilds `socialagent.<env>.yaml` with the project, region, workspace, deployed resource outputs, state table and scheduler settings, and the webhook's WhatsApp identifiers, template prefix and configured error messages. It checks that the webhook and Terraform describe the same environment and runtime before writing. An existing file requires `--force`.
 
-Review the recovered configuration before running `socialagent deploy --plan`. Restore settings that the outputs and webhook do not record, such as the deployment type, custom backend settings, agent environment, WABA and project Terraform overrides, from your project records. The import copies only named configuration fields and does not copy secret values or the entire Lambda environment.
+Review the recovered configuration before running `socialagent deploy --plan`. Restore settings that the outputs and webhook do not record, including `deployment_type`, `description`, `blueprint`, custom backend settings, `agent.*`, `secrets:` (names), `brand.*`, `whatsapp.waba_id` and project Terraform overrides, from your project records. If the webhook has `TEMPLATES_PATH` set but the import cannot find a template path in another environment or a local `templates.yaml`, restore `whatsapp.templates` before deploying. The import copies only named configuration fields and does not copy secret values or the entire Lambda environment.
 
 ### Validation
 

@@ -16,9 +16,6 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import boto3
-from botocore.exceptions import BotoCoreError, ClientError
-
 from socialagent.cli import _deploy, _infra, _schema
 from socialagent.cli._errors import CliError
 from socialagent.cli._project import project_root
@@ -207,6 +204,9 @@ def _cmd_sync(args: argparse.Namespace) -> None:
 def _webhook_variables(
     webhook_arn: str, region: str, environment: str, runtime_arn: str
 ) -> dict[str, str]:
+    import boto3  # noqa: PLC0415
+    from botocore.exceptions import BotoCoreError, ClientError  # noqa: PLC0415
+
     try:
         client = boto3.client("lambda", region_name=region)
         webhook = client.get_function_configuration(FunctionName=webhook_arn)
@@ -289,10 +289,6 @@ def _cmd_import(args: argparse.Namespace) -> None:
         },
         "outputs": config_outputs(raw),
     }
-    errors = _schema.validate(config)
-    if errors:
-        raise CliError(f"invalid stack configuration: {'; '.join(errors)}")
-
     variables = _webhook_variables(webhook_arn, region, args.env, runtime_arn)
     whatsapp = {
         key: variables[var]
@@ -309,7 +305,7 @@ def _cmd_import(args: argparse.Namespace) -> None:
             whatsapp["templates"] = templates
     if whatsapp:
         config["whatsapp"] = whatsapp
-    errors = {
+    error_messages = {
         key: variables[var]
         for key, var in (
             ("throttle", "ERROR_MSG_THROTTLE"),
@@ -319,11 +315,25 @@ def _cmd_import(args: argparse.Namespace) -> None:
         )
         if variables.get(var)
     }
+    if error_messages:
+        config["error_messages"] = error_messages
+
+    errors = _schema.validate(config)
     if errors:
-        config["error_messages"] = errors
+        raise CliError(f"invalid stack configuration: {'; '.join(errors)}")
 
     _write_imported_config(path, config, force=args.force)
     print(f"Recovered {path}. Review deployment settings before deploying.")
+    print(
+        "Not recovered: deployment_type, description, blueprint, custom backend settings, "
+        "agent.*, secrets (names), brand.*, whatsapp.waba_id and terraform overrides."
+    )
+    if variables.get("TEMPLATES_PATH") and "templates" not in whatsapp:
+        print(
+            "Warning: this stack uses templates but no local template file was found. "
+            "Restore whatsapp.templates before deploying.",
+            file=sys.stderr,
+        )
 
 
 def _cmd_show(args: argparse.Namespace) -> None:
