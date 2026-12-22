@@ -159,6 +159,9 @@ def turn(step, booking, message_id):
          "message_type": step.get("message_type", "text"),
          "message_id": step.get("message_id", message_id),
          "language": booking.get("language", "en")}
+    # Ordinary replies arrive in a later second than the question. Include
+    # the provider timestamp even on the turn which asks the question.
+    s["message_timestamp"] = int(time.time()) + (1 if (PHONE, "cancel_pending") in store else 0)
     if "seconds_from_question" in step:
         s["message_timestamp"] = store[(PHONE, "cancel_pending")]["asked_at"] + step["seconds_from_question"]
     if "turn_started_at" in step:
@@ -585,7 +588,8 @@ cases = {
     "tap_yes_cancel_no_id": sequence([ASK, {**tap("Yes, cancel"), "message_id": ""}]),
     "no_id_cancel_it_twice": sequence([{"prompt": "cancel it", "message_id": ""}] * 2),
     # one card per message: a second call on the same message id sends nothing again
-    "ask_twice_same_message": sequence([ASK, ASK], same_message=True),
+    "ask_twice_same_message": sequence([ASK, {"prompt": ASK, "seconds_from_question": 0}], same_message=True),
+    "request_in_flight": sequence([ASK, {"prompt": "please cancel my visit", "seconds_from_question": -1}]),
     "ask_twice_same_message_after_swap": sequence([ASK, "<swap>", {"prompt": ASK, "message_id": "m-0"}]),
     "typed_no_no_id": sequence([ASK, {"prompt": "no", "message_id": ""}]),
     # a bare yes with nothing live is not a cancel request: no card
@@ -1564,6 +1568,16 @@ def test_delayed_typed_replies_cannot_answer_the_current_question(out):
         _never_cancelled(case, name)
         assert case["pending_left"] and case["booking_left"]
         assert len(case["sent"]) == 1
+
+    for name in (
+        "request_in_flight",
+        "typed_yes_before_question",
+        "typed_yes_same_second",
+    ):
+        case = out[name]
+        assert _statuses(case) == ["confirmation_requested", "confirmation_requested"]
+        _never_cancelled(case, name)
+        assert case["pending_left"] and case["booking_left"]
 
     case = out["typed_yes_after_question"]
     assert _statuses(case) == ["confirmation_requested", "cancelled"]

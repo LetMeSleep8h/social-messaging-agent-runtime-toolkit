@@ -612,22 +612,28 @@ async def execute_action(
         ):
             turn_started_at = time.time()
         recorded = await state.get(phone, "cancel_pending")
-        if (
-            not tapped
-            and _sent_before_question(
-                recorded, tool_context.invocation_state.get("message_timestamp")
-            )
-            and recorded.get("booking") == _booking_key(booking)
-        ):
-            return {
-                "status": "declined",
-                "message": "This message was sent before the current confirmation. "
-                "Keep the visit and leave the existing confirmation open.",
-            }
         # When the reminder handler delivered, and for which booking (None if the
         # state table is off and the handler could not write it).
         reminder_sent = await state.get(phone, "reminder_sent")
         pending = _pending_applies(recorded, booking, message_id, tapped, reminder_sent)
+        # A request or redelivery is not an answer. Only check the send
+        # time of a typed reply that could close this live confirmation.
+        if (
+            pending
+            and not tapped
+            and (
+                is_affirmative(prompt, message_type)
+                or is_negative(prompt, message_type)
+            )
+            and _sent_before_question(
+                recorded, tool_context.invocation_state.get("message_timestamp")
+            )
+        ):
+            return {
+                "status": "confirmation_requested",
+                "message": "This message predates the current confirmation. "
+                "Leave the existing question open and wait for the user's answer.",
+            }
         if pending and is_negative(prompt, message_type):
             await state.delete(phone, "cancel_pending")
             return {
