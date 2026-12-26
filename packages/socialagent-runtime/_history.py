@@ -13,7 +13,7 @@ assistant turns made only of a reasoning block and a ``toolUse`` block. Dropping
 both would drop the turn, and the restored history would be the user talking to
 no one, so the model re-asks what it already asked. Such a turn is kept as the
 text the user actually saw, taken from the tool input. Successful interactive
-attachments also leave a queue marker that survives history restore.
+attachments also leave a note identifying the past action on restore.
 """
 
 from __future__ import annotations
@@ -79,8 +79,27 @@ def _delivered_tool_uses(messages: list[Any]) -> set[str]:
     return delivered
 
 
+_ATTACHMENT_NOTE = "WhatsApp attachment handled"
+
+
+def _attachment_note(payload: Any) -> str:
+    """Record a past tool action without copying arbitrary input into the note."""
+    kind = payload.get("message_type") if isinstance(payload, dict) else None
+    if kind in (
+        "buttons",
+        "list_menu",
+        "link_button",
+        "image",
+        "video",
+        "location",
+        "location_request",
+    ):
+        return f"[{_ATTACHMENT_NOTE}: {kind}]"
+    return f"[{_ATTACHMENT_NOTE}]"
+
+
 def _replay_safe_content(content: list[Any], delivered: set[str]) -> list[Any]:
-    """Keep safe blocks, visible tool replies and queued attachment markers."""
+    """Keep safe blocks, visible tool replies and past attachment notes."""
     kept = [
         block
         for block in content
@@ -93,7 +112,7 @@ def _replay_safe_content(content: list[Any], delivered: set[str]) -> list[Any]:
             continue
         text = _visible_text(block) if not kept else ""
         if tool.get("name") == "attach_interactive":
-            marker = "[WhatsApp attachment queued]"
+            marker = _attachment_note(tool.get("input"))
             text = f"{marker}\n{text}" if text else marker
         if text:
             texts.append(text)
@@ -108,7 +127,7 @@ def strip_replay_unsafe(messages: list[Any]) -> list[Any]:
     The stored messages are never mutated: an unchanged message is returned
     as is, a changed one as a copy. A tool-only assistant turn keeps any
     user-facing text from the input of a successful tool call. A successful
-    ``attach_interactive`` call also leaves a ``[WhatsApp attachment queued]``
+    ``attach_interactive`` call also leaves a ``[WhatsApp attachment handled]``
     note, which preserves a turn that queued only a location pin. A turn left
     with nothing (an internal tool call or a tool result) is dropped.
     The filter reads the effective message (``to_message()`` prefers

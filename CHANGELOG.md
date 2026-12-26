@@ -5,7 +5,7 @@ All notable changes to SMART, the Social Messaging Agent Runtime Toolkit, are re
 ## [Unreleased]
 
 ### Fixed
-- Restored agent history keeps a `[WhatsApp attachment queued]` note for each successful `attach_interactive` call, including one that sends a location pin without text. Existing projects get the history change when they replace their vendored `socialagent_runtime/` with `socialagent runtime update`. The project owns `src/skills/rich_messages.md`, so copy the new line from `recipes/rich-messages/skill.md` into that file by hand (#298).
+- Restored history now records successful `attach_interactive` calls, including location pins without text. The personal assistant uses this history to avoid repeating attachments on later turns (#298). For existing projects, run `socialagent runtime update` and copy the updated CONVERSATION HISTORY paragraph from the personal assistant blueprint into your project's `agent.py`.
 
 ## [2026.12.0] - 2026-12-01
 
